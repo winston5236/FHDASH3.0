@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>芳和實驗中學 | 環境監測系統</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <style>
+        :root {
+            --bg-color: #f0f2f5;
+            --sidebar-color: #3d3d3d;
+            --header-bg: #e0d8d7;
+            --card-bg: #ffffff;
+            --text-main: #2d3436;
+            --text-muted: #636e72;
+            --radius: 20px;
+            --shadow: 0 10px 30px rgba(0,0,0,0.05);
+            --clr-green: #00b894;
+            --clr-yellow: #fdcb6e;
+            --clr-orange: #e17055;
+            --clr-red: #d63031;
+            --clr-cyan: #00cec9;
+            --clr-blue: #0984e3;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: 'PingFang TC', 'Segoe UI', sans-serif; background: var(--bg-color); height: 100vh; overflow: hidden; display: flex; flex-direction: column; color: var(--text-main); }
+
+        /* Updated Header for Logo */
+        .header { height: 60px; background: var(--header-bg); display: flex; align-items: center; padding: 0 25px; font-weight: 700; z-index: 1100; position: relative; }
+        
+        .header-title-area { display: flex; align-items: center; gap: 12px; }
+
+        .logo-box {
+            width: 40px;
+            height: 40px;
+            background: white;
+            border-radius: 10px; /* Round edge square */
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 4px;
+            flex-shrink: 0;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+        }
+
+        .logo-box img {
+            max-width: 100%;
+            max-height: 100%;
+            object-fit: contain;
+        }
+
+        .menu-toggle {
+            display: none;
+            flex-direction: column;
+            gap: 5px;
+            cursor: pointer;
+            margin-right: 15px;
+        }
+        .menu-toggle span { width: 25px; height: 3px; background: var(--text-main); border-radius: 2px; transition: 0.3s; }
+
+        .data-status { margin-left: auto; background: white; padding: 6px 15px; border-radius: 50px; font-size: 0.8rem; display: flex; align-items: center; gap: 8px; }
+        .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--clr-green); animation: pulse 2s infinite; }
+        @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.3; } 100% { opacity: 1; } }
+
+        .app-container { display: flex; flex: 1; overflow: hidden; position: relative; }
+        
+        .sidebar { 
+            width: 280px; background: var(--sidebar-color); color: white; padding: 20px; 
+            display: flex; flex-direction: column; gap: 10px; z-index: 1000; 
+            transition: transform 0.3s ease;
+        }
+        
+        .nav-item { 
+            width: 100%; padding: 12px 15px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.1);
+            background: rgba(255,255,255,0.05); color: rgba(255,255,255,0.8); cursor: pointer; 
+            text-align: left; transition: all 0.3s cubic-bezier(0.2, 1, 0.2, 1); font-size: 0.95rem;
+        }
+        .nav-item:hover { transform: translateX(8px); background: rgba(255,255,255,0.15); color: white; }
+        .nav-item.active { background: var(--clr-cyan) !important; color: white !important; font-weight: 700; border-color: var(--clr-cyan); box-shadow: 0 4px 15px rgba(0, 206, 201, 0.3); }
+
+        .dropdown-list { display: none; flex-direction: column; gap: 5px; margin-top: 5px; padding-left: 10px; }
+        .dropdown-list.show { display: flex; }
+
+        .main-content { flex: 1; padding: 25px; overflow-y: auto; width: 100%; }
+        .view-container { height: 100%; display: flex; flex-direction: column; gap: 20px; }
+        .hidden { display: none !important; }
+
+        .dash-row-top, .dash-row-bottom { display: flex; gap: 20px; }
+        .dash-row-top { height: 60%; }
+        .dash-row-bottom { height: 35%; }
+        .side-stack { flex: 1; display: flex; flex-direction: column; gap: 20px; }
+
+        .card { background: white; border-radius: var(--radius); box-shadow: var(--shadow); padding: 25px; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; }
+        .val-large { font-size: 3.5rem; font-weight: 800; transition: color 0.5s; }
+        .val-unit { font-size: 1.2rem; color: var(--text-muted); margin-left: 4px; font-weight: 500; }
+        .label-text { font-size: 0.9rem; color: var(--text-muted); margin-bottom: 8px; font-weight: 700; }
+
+        .map-container { position: relative; width: 100%; height: 100%; min-height: 400px; background: white; border-radius: var(--radius); overflow: hidden; }
+        .map-point { position: absolute; width: 18px; height: 18px; border-radius: 50%; border: 3px solid white; cursor: pointer; transform: translate(-50%, -50%); z-index: 10; transition: background 0.5s; }
+        .map-point::after { content: ''; position: absolute; inset: -15px; border-radius: 50%; background: inherit; opacity: 0.3; animation: radar 2s infinite; pointer-events: none; }
+        @keyframes radar { 0% { transform: scale(0.5); opacity: 0.8; } 100% { transform: scale(2.5); opacity: 0; } }
+        
+        .point-tooltip { position: absolute; bottom: 35px; left: 50%; transform: translateX(-50%); background: white; padding: 8px 12px; border-radius: 12px; box-shadow: 0 5px 15px rgba(0,0,0,0.1); width: 115px; text-align: center; font-weight: 800; z-index: 20; }
+
+        /* 3D map (home page only) */
+        #scene3d { position: absolute; inset: 0; z-index: 1; touch-action: none; }
+        #hover-tip { position: absolute; z-index: 50; pointer-events: none; background: rgba(45,52,54,0.9); color: white; padding: 5px 10px; border-radius: 8px; font-size: 0.8rem; font-weight: 700; display: none; white-space: nowrap; transform: translate(12px, -30px); }
+        #map-hint { position: absolute; left: 15px; bottom: 12px; z-index: 50; font-size: 0.72rem; color: var(--text-muted); background: rgba(255,255,255,0.85); padding: 4px 10px; border-radius: 50px; pointer-events: none; }
+
+        .sidebar-bottom { margin-top: auto; background: rgba(255,255,255,0.08); padding: 15px; border-radius: 15px; display: flex; align-items: center; gap: 15px; }
+        .analog-clock { width: 45px; height: 45px; border: 2px solid white; border-radius: 50%; position: relative; flex-shrink: 0; }
+        .hand { position: absolute; bottom: 50%; left: 50%; transform-origin: bottom; background: white; border-radius: 10px; transform: translateX(-50%); }
+
+        .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.6); backdrop-filter: blur(8px); display: none; align-items: center; justify-content: center; z-index: 9999; }
+        .modal-overlay.active { display: flex; }
+        .modal-content { background: white; padding: 35px; border-radius: 25px; width: 95%; max-width: 800px; position: relative; }
+        .std-legend { display: grid; grid-template-columns: repeat(auto-fit, minmax(70px, 1fr)); gap: 10px; margin-top: 20px; border-top: 1px solid #eee; padding-top: 15px; }
+        .std-box { padding: 8px; border-radius: 10px; text-align: center; color: white; font-size: 0.8rem; font-weight: 800; }
+
+        @media (max-width: 768px) {
+            .menu-toggle { display: flex; }
+            .sidebar { 
+                position: absolute; left: 0; top: 0; height: 100%; width: 260px; 
+                transform: translateX(-100%); 
+            }
+            .sidebar.active { transform: translateX(0); }
+            .dash-row-top, .dash-row-bottom { flex-direction: column; height: auto; }
+            .card { min-height: 200px; }
+            .val-large { font-size: 2.5rem; }
+            .map-container { min-height: 300px; height: 350px; }
+            .point-tooltip { width: 90px; font-size: 0.7rem; bottom: 25px; }
+            .map-point { width: 14px; height: 14px; }
+            .data-status span { display: none; }
+            .header { font-size: 0.9rem; padding: 0 15px; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <div class="menu-toggle" onclick="toggleSidebar()">
+            <span></span><span></span><span></span>
+        </div>
+        
+        <div class="header-title-area">
+            <div class="logo-box">
+                <img src="FHLOGO.png" alt="Logo"> </div>
+            <span>芳和實驗中學監測系統</span>
+        </div>
+
+        <div class="data-status">
+            <div class="status-dot"></div> <span id="status-text">同步中...</span>
+        </div>
+    </div>
+
+    <div class="app-container">
+        <div class="sidebar" id="sidebar">
+            <button id="home-btn" class="nav-item active" onclick="switchPage('HOME')">HOME</button>
+            <div style="margin-top: 5px;">
+                <button class="nav-item" style="background: white; color: #333;" onclick="document.getElementById('station-list').classList.toggle('show')">
+                    選擇監測站點 <span style="float:right">▼</span>
+                </button>
+                <div class="dropdown-list" id="station-list">
+                    <button class="nav-item station-btn" onclick="switchPage('A')">小芳堂 測站</button>
+                    <button class="nav-item station-btn" onclick="switchPage('B')">司令台 測站</button>
+                    <button class="nav-item station-btn" onclick="switchPage('C')">學務處 測站</button>
+                    <button class="nav-item station-btn" onclick="switchPage('D')">健康中心 測站</button>
+                </div>
+            </div>
+            <div id="trend-section" style="display:none; flex-direction:column; gap:8px; margin-top:15px;">
+                <p style="font-size:0.75rem; color:#888; margin-left:5px;">數據趨勢分析</p>
+                <button class="nav-item trend-btn" onclick="openModal('區域溫度', 's_t0', this)">區域溫度</button>
+                <button class="nav-item trend-btn" onclick="openModal('相對濕度', 's_h0', this)">相對濕度</button>
+                <button class="nav-item trend-btn" onclick="openModal('二氧化碳', 's_g8', this)">二氧化碳 (CO2)</button>
+                <button class="nav-item trend-btn" onclick="openModal('有機揮發物', 's_gg', this)">有機揮發物 (TVOC)</button>
+                <button class="nav-item trend-btn" onclick="openModal('細懸浮微粒', 's_d0', this)">細懸浮微粒</button>
+            </div>
+            <div class="sidebar-bottom">
+                <div class="analog-clock">
+                    <div class="hand hour-hand" id="hr" style="width: 3px; height: 12px;"></div>
+                    <div class="hand min-hand" id="mn" style="width: 2px; height: 18px;"></div>
+                    <div class="hand sec-hand" id="sc" style="width: 1.5px; height: 20px; background: var(--clr-red);"></div>
+                </div>
+                <div>
+                    <div id="date-display" style="font-size:0.7rem; color:rgba(255,255,255,0.5);">--</div>
+                    <div id="time-display" style="font-size:0.95rem; font-weight:800;">00:00:00</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="main-content">
+            <div id="home-view" class="view-container">
+                <div class="map-container" id="map-container">
+                    <div style="position:absolute; top:15px; right:15px; z-index:100; background:white; padding:10px; border-radius:15px; box-shadow:var(--shadow); font-weight:800; font-size: 0.8rem;">
+                        模式：
+                        <select id="map-mode" onchange="updateMap()" style="border:none; font-weight:800; color:var(--clr-cyan); outline:none; cursor:pointer;">
+                            <option value="pm25">PM2.5</option>
+                            <option value="temp">溫度</option>
+                            <option value="humi">濕度</option>
+                            <option value="co2">CO2</option>
+                            <option value="tvoc">TVOC</option>
+                        </select>
+                    </div>
+                    <div id="scene3d"></div>
+                    <div id="hover-tip"></div>
+                    <div id="map-hint">拖曳旋轉 · 滾輪/雙指縮放 · 右鍵平移</div>
+
+                    <div class="map-point" id="pt-A" onclick="switchPage('A')">
+                        <div class="point-tooltip">小芳堂<br><span id="v-A">--</span><span class="tooltip-unit" id="u-A"></span></div>
+                    </div>
+                    <div class="map-point" id="pt-B" onclick="switchPage('B')">
+                        <div class="point-tooltip">司令台<br><span id="v-B">--</span><span class="tooltip-unit" id="u-B"></span></div>
+                    </div>
+                    <div class="map-point" id="pt-C" onclick="switchPage('C')">
+                        <div class="point-tooltip">學務處<br><span id="v-C">--</span><span class="tooltip-unit" id="u-C"></span></div>
+                    </div>
+                    <div class="map-point" id="pt-D" onclick="switchPage('D')">
+                        <div class="point-tooltip">健康中心<br><span id="v-D">--</span><span class="tooltip-unit" id="u-D"></span></div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="dash-view" class="view-container hidden">
+                <div class="dash-row-top">
+                    <div class="card" style="flex:2;">
+                        <div style="position:relative; width:100%; height:100%; min-height: 250px; display:flex; align-items:center; justify-content:center;">
+                            <canvas id="gaugeCanvas"></canvas>
+                            <div style="position:absolute; text-align:center; transform: translateY(20px);">
+                                <div class="val-large" id="pm-val">--</div>
+                                <div id="pm-status" style="padding:4px 18px; border-radius:20px; color:white; font-size:0.9rem; font-weight:800; display:inline-block;">讀取中</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="side-stack">
+                        <div class="card" style="flex:1;">
+                            <span class="label-text">即時溫度</span>
+                            <div class="val-large" id="t-val">-- <span class="val-unit">°C</span></div>
+                        </div>
+                        <div class="card" style="flex:1;">
+                            <span class="label-text">相對濕度</span>
+                            <div class="val-large" id="h-val">-- <span class="val-unit">%</span></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="dash-row-bottom">
+                    <div class="card" style="flex:2; flex-direction:row; padding:0;">
+                        <div style="flex:1; text-align:center; border-right:1px solid #eee;">
+                            <span class="label-text">CO2</span>
+                            <div id="c-val" style="font-size:2rem; font-weight:800;">--</div>
+                        </div>
+                        <div style="flex:1; text-align:center;">
+                            <span class="label-text">TVOC</span>
+                            <div id="tv-val" style="font-size:2rem; font-weight:800;">--</div>
+                        </div>
+                    </div>
+                    <div class="card" style="flex:1;">
+                        <span class="label-text">降雨機率</span>
+                        <div style="font-size:2.5rem; font-weight:800; color:var(--clr-blue);">0%</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="modal-overlay" onclick="if(event.target===this) closeModal()">
+        <div class="modal-content">
+            <h2 id="modal-title" style="font-weight:900; font-size: 1.2rem;">趨勢分析</h2>
+            <div style="height:300px; margin-top:20px;"><canvas id="chartCanvas"></canvas></div>
+            <div class="std-legend" id="modal-legend"></div>
+            <button onclick="closeModal()" style="position:absolute; top:20px; right:20px; border:none; background:none; font-size:1.5rem; cursor:pointer;">×</button>
+        </div>
+    </div>
+
+    <script>
+        // JS logic remains identical to your working version
+        const config = { 
+            'A': {id: 'B827EB63D1C8', name: '小芳堂'}, 
+            'B': {id: 'B827EBC2994D', name: '司令台'}, 
+            'C': {id: 'B827EB797224', name: '學務處'},
+            'D': {id: 'B827EB900BF5', name: '健康中心'} 
+        };
+        const standards = {
+            's_d0': [{l:'優', v:'0-15', c:'#00b894'}, {l:'普', v:'16-35', c:'#fdcb6e'}, {l:'差', v:'36-54', c:'#e17055'}, {l:'危', v:'55+', c:'#d63031'}],
+            's_t0': [{l:'冷', v:'<18', c:'#0984e3'}, {l:'舒', v:'18-28', c:'#00b894'}, {l:'熱', v:'28+', c:'#d63031'}],
+            's_h0': [{l:'乾', v:'<30', c:'#e17055'}, {l:'適', v:'30-70', c:'#00b894'}, {l:'濕', v:'70+', c:'#0984e3'}],
+            's_g8': [{l:'優', v:'<1000', c:'#00b894'}, {l:'悶', v:'1K-2K', c:'#fdcb6e'}, {l:'危', v:'2K+', c:'#d63031'}],
+            's_gg': [{l:'優', v:'<220', c:'#00b894'}, {l:'普', v:'220-660', c:'#fdcb6e'}, {l:'差', v:'660+', c:'#d63031'}]
+        };
+
+        let currentKey = 'HOME', gauge, chart, cache = {};
+
+        window.onload = () => {
+            initCharts();
+            init3D();
+            updateClock(); setInterval(updateClock, 1000);
+            fetchLoop(); setInterval(fetchLoop, 60000);
+        };
+
+        function toggleSidebar() {
+            document.getElementById('sidebar').classList.toggle('active');
+        }
+
+        function getLevelColor(type, val) {
+            if (type === 'pm25') return val <= 15 ? '#00b894' : val <= 35 ? '#fdcb6e' : '#d63031';
+            if (type === 'temp') return val < 18 ? '#0984e3' : val <= 28 ? '#00b894' : '#d63031';
+            if (type === 'humi') return (val < 30 || val > 70) ? '#e17055' : '#00b894';
+            if (type === 'co2') return val <= 1000 ? '#00b894' : val <= 2000 ? '#fdcb6e' : '#d63031';
+            if (type === 'tvoc') return val < 220 ? '#00b894' : val < 660 ? '#fdcb6e' : '#d63031';
+            return '#2d3436';
+        }
+
+        async function fetchLoop() {
+            for(let k in config) {
+                try {
+                    const r = await fetch(`https://pm25.lass-net.org/data/last.php?device_id=${config[k].id}`);
+                    const j = await r.json();
+                    cache[k] = j.feeds[0][Object.keys(j.feeds[0])[0]];
+                } catch(e){}
+            }
+            updateMap();
+            if(currentKey !== 'HOME') updateDashboard();
+            document.getElementById('status-text').innerText = "數據同步成功";
+        }
+
+        function updateMap() {
+            const mode = document.getElementById('map-mode').value;
+            const units = { pm25: 'μg/m³', temp: '°C', humi: '%', co2: 'ppm', tvoc: 'ppb' };
+            for(let k in config) {
+                const d = cache[k];
+                if(!d) continue;
+                let val, color;
+                if(mode === 'pm25') { val = Math.round(d.s_d0); color = getLevelColor('pm25', val); }
+                else if(mode === 'temp') { val = d.s_t0.toFixed(1); color = getLevelColor('temp', val); }
+                else if(mode === 'humi') { val = Math.round(d.s_h0); color = getLevelColor('humi', val); }
+                else if(mode === 'co2') { val = Math.round(d.s_g8); color = getLevelColor('co2', val); }
+                else { val = Math.round(d.s_gg || 0); color = getLevelColor('tvoc', val); }
+                const vEl = document.getElementById(`v-${k}`);
+                if(vEl) {
+                    vEl.innerText = val; vEl.style.color = color;
+                    document.getElementById(`u-${k}`).innerText = " " + units[mode];
+                    document.getElementById(`pt-${k}`).style.backgroundColor = color;
+                }
+            }
+        }
+
+        function updateDashboard() {
+            const d = cache[currentKey];
+            if(!d) return;
+            const pm = Math.round(d.s_d0), pmCol = getLevelColor('pm25', pm);
+            document.getElementById('pm-val').innerText = pm;
+            document.getElementById('pm-val').style.color = pmCol;
+            document.getElementById('pm-status').innerText = pm <= 15 ? '品質良好' : '建議通風';
+            document.getElementById('pm-status').style.backgroundColor = pmCol;
+            document.getElementById('t-val').innerHTML = `${d.s_t0.toFixed(1)} <span class="val-unit">°C</span>`;
+            document.getElementById('t-val').style.color = getLevelColor('temp', d.s_t0);
+            document.getElementById('h-val').innerHTML = `${Math.round(d.s_h0)} <span class="val-unit">%</span>`;
+            document.getElementById('h-val').style.color = getLevelColor('humi', d.s_h0);
+            document.getElementById('c-val').innerText = Math.round(d.s_g8) + " ppm";
+            document.getElementById('c-val').style.color = getLevelColor('co2', d.s_g8);
+            document.getElementById('tv-val').innerText = Math.round(d.s_gg || 0) + " ppb";
+            document.getElementById('tv-val').style.color = getLevelColor('tvoc', d.s_gg || 0);
+            gauge.data.datasets[0].data = [pm, Math.max(0, 100-pm)];
+            gauge.data.datasets[0].backgroundColor = [pmCol, '#f0f2f5'];
+            gauge.update();
+        }
+
+        function switchPage(key) {
+            currentKey = key;
+            if(window.innerWidth <= 768) document.getElementById('sidebar').classList.remove('active');
+            document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
+            if(key === 'HOME') {
+                document.getElementById('home-btn').classList.add('active');
+                document.getElementById('home-view').classList.remove('hidden');
+                document.getElementById('dash-view').classList.add('hidden');
+                document.getElementById('trend-section').style.display = 'none';
+            } else {
+                document.querySelectorAll('.station-btn').forEach(btn => {
+                    const name = config[key].name;
+                    if(btn.innerText.includes(name)) btn.classList.add('active');
+                });
+                document.getElementById('home-view').classList.add('hidden');
+                document.getElementById('dash-view').classList.remove('hidden');
+                document.getElementById('trend-section').style.display = 'flex';
+                updateDashboard();
+            }
+        }
+
+        async function openModal(title, field, btn) {
+            document.querySelectorAll('.trend-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            document.getElementById('modal-title').innerText = `${config[currentKey].name} - ${title} (24H趨勢)`;
+            document.getElementById('modal-overlay').classList.add('active');
+            const leg = document.getElementById('modal-legend');
+            leg.innerHTML = '';
+            if(standards[field]) {
+                standards[field].forEach(s => {
+                    leg.innerHTML += `<div class="std-box" style="background:${s.c}">${s.l}<br>${s.v}</div>`;
+                });
+            }
+            try {
+                const res = await fetch(`https://pm25.lass-net.org/data/history.php?device_id=${config[currentKey].id}`);
+                const json = await res.json();
+                const deviceData = json.feeds[0];
+                const deviceKey = Object.keys(deviceData)[0];
+                const rawHistory = deviceData[deviceKey];
+                const now = new Date().getTime();
+                const cutoff = now - (24 * 60 * 60 * 1000);
+                const interval = 15 * 60 * 1000;
+                let allPoints = [];
+                rawHistory.forEach(f => {
+                    const tsKey = Object.keys(f)[0];
+                    const d = f[tsKey];
+                    if (d && d[field] !== undefined) {
+                        const ts = new Date(d.timestamp || tsKey).getTime();
+                        if (ts >= cutoff) allPoints.push({ x: ts, y: parseFloat(d[field]) });
+                    }
+                });
+                const grouped = new Map();
+                allPoints.forEach(p => {
+                    const slot = Math.floor(p.x / interval) * interval;
+                    if (!grouped.has(slot)) grouped.set(slot, { sum: 0, count: 0 });
+                    const g = grouped.get(slot);
+                    g.sum += p.y;
+                    g.count += 1;
+                });
+                let finalPoints = [];
+                grouped.forEach((v, k) => finalPoints.push({ x: k, y: v.sum / v.count }));
+                finalPoints.sort((a, b) => a.x - b.x);
+                chart.data.labels = finalPoints.map(p => {
+                    const t = new Date(p.x);
+                    return `${t.getHours()}:${String(t.getMinutes()).padStart(2, '0')}`;
+                });
+                chart.data.datasets[0].label = title;
+                chart.data.datasets[0].data = finalPoints.map(p => p.y.toFixed(1));
+                const currentVal = finalPoints.length > 0 ? finalPoints[finalPoints.length-1].y : 0;
+                const typeMap = { 's_d0': 'pm25', 's_t0': 'temp', 's_h0': 'humi', 's_g8': 'co2', 's_gg': 'tvoc' };
+                const themeColor = getLevelColor(typeMap[field], currentVal);
+                chart.data.datasets[0].borderColor = themeColor;
+                chart.data.datasets[0].backgroundColor = themeColor + '22';
+                chart.update();
+            } catch (e) { console.error("歷史數據失敗", e); }
+        }
+
+        function closeModal() { 
+            document.getElementById('modal-overlay').classList.remove('active'); 
+            document.querySelectorAll('.trend-btn').forEach(b => b.classList.remove('active'));
+        }
+
+        function initCharts() {
+            gauge = new Chart(document.getElementById('gaugeCanvas'), {
+                type: 'doughnut',
+                data: { datasets: [{ data: [0, 100], circumference: 270, rotation: 225, cutout: '85%', borderRadius: 10 }] },
+                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+            });
+            chart = new Chart(document.getElementById('chartCanvas'), {
+                type: 'line',
+                data: { labels: [], datasets: [{ label: '載入中...', data: [], borderColor: '#00cec9', tension: 0.4, fill: true }] },
+                options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: false } } }
+            });
+        }
+
+        function updateClock() {
+            const now = new Date();
+            document.getElementById('hr').style.transform = `translateX(-50%) rotate(${(now.getHours()%12)*30 + now.getMinutes()*0.5}deg)`;
+            document.getElementById('mn').style.transform = `translateX(-50%) rotate(${now.getMinutes()*6}deg)`;
+            document.getElementById('sc').style.transform = `translateX(-50%) rotate(${now.getSeconds()*6}deg)`;
+            document.getElementById('time-display').innerText = now.toLocaleTimeString('zh-TW', {hour12:false});
+            document.getElementById('date-display').innerText = now.toLocaleDateString('zh-TW', {month:'long', day:'numeric'});
+        }
+
+        /* ================= 3D CAMPUS MAP (home page) =================
+           Coordinates = pixel coordinates of the campus guide map (x → world X, plan band → world Z).
+           Each room: "name x0 x1". Rows are listed top→bottom as drawn in the guide map. */
+        const FH = 20, DEP = 60;
+        const TOP_IS_1F = false;   // set true if the TOP row of each stack is 1F
+        const BUILDINGS = [
+            { n: '一棟 國中部', z: 1006, rows: [
+                '廁所 150 218|倉庫 220 288|教師背課室(東) 290 420|教師背課室(東) 425 560|專任教師辦公室 563 695|111/112及導師辦公室 697 833|1121 835 970|1122 972 1107|1123 1108 1242|1111 1243 1378|1112 1380 1515|1113 1517 1650',
+                '廁所 150 218|檔案室 220 288|學習教室A 290 355|學習教室B 357 423|學習教室C 425 495|學習教室D 497 560|特教組 562 695|113級導師室 697 833|1131 835 970|1132 972 1107|1133 1108 1242|跨文化教室 1243 1378|行動教室 1380 1515|社會教室 1517 1650',
+                '廁所 150 218|倉庫 220 288|共讀教室 290 425|圖書室 427 903|學資中心 905 970|課發中心 972 1107|油印室 1108 1172|實驗新創中心 1174 1242|校長室 1243 1378|會議室 1380 1650',
+                '廁所 150 218|倉庫 220 288|東區教資中心 290 560|東區會議室 562 695|穿堂 697 903|行政管理中心 905 1107|會計室 1108 1172|人事室 1174 1242|田園教室 1243 1308|交安教室 1310 1378|特教班 1380 1583|家長會 1585 1650'] },
+            { n: '二棟 高中部', z: 627, rows: [
+                '倉庫 355 420|1134 420 558|1135 558 695|樓梯 697 767|高中導師辦公室 770 973|學務/外展中心 975 1173|1136 1175 1310|樓梯 1313 1380|1114 1381 1530|1115 1530 1650',
+                '光纖機房 355 420|視覺探索教室 420 590|教師會 590 695|樓梯 697 767|電腦教室 770 973|文創教室 975 1173|數位媒體教室 1175 1310|樓梯 1313 1380|生活科技教室 1381 1585|機房 1585 1650',
+                '烘焙教室 355 420|空間 420 482|生物教室 482 695|樓梯 697 767|化學教室 770 973|物理教室 975 1173|探索角落 1175 1310|樓梯 1313 1380|視聽教室 1381 1650',
+                '變電室 355 420|空間 420 492|空間 492 695|樓梯 697 767|烹飪教室 770 973|輔導教室 975 1173|學生輔導中心 1175 1310|樓梯 1313 1380|諮商室 1381 1520|健康中心 1520 1650'] },
+            { n: '三棟 高中部', z: 381, rows: [
+                '多功能教室 1245 1508|1116 1510 1650',
+                '1124 1245 1377|1125 1379 1510|1126 1512 1650',
+                '藝游軒 1245 1650',
+                '健康體育教室 1245 1378|樂活運動站 1380 1503|運動推廣組 1505 1582|器材室 1584 1650'] }
+        ];
+        const GROUNDS = [  // name, x0, x1, z0, z1, color
+            ['運動場', 700, 1650, 145, 255, 0x8fbf7a], ['半戶外球場', 1657, 1790, 145, 255, 0xb9d9c9],
+            ['光電球場', 697, 1240, 285, 380, 0xa9d1bf], ['半戶外球場', 697, 1240, 382, 525, 0xa9d1bf],
+            ['校微花園', 358, 628, 783, 880, 0xb7d9a4], ['庭園花園', 835, 1245, 783, 880, 0xb7d9a4], ['花圃', 1380, 1650, 783, 885, 0xb7d9a4],
+            ['羅馬廣場', 150, 695, 1105, 1225, 0xe3dcd8], ['汽車停車場', 905, 1650, 1105, 1225, 0xcfd2d6]
+        ];
+        // Sensor spots: a room (looked up by name) or a free outdoor position
+        const SENSORS = [ { k: 'A', room: '穿堂' }, { k: 'B', pos: [1500, 6, 215] }, { k: 'C', room: '學務/外展中心' }, { k: 'D', room: '健康中心' } ];
+
+        let renderer, scene, cam, ctl, sceneEl, W = 0, H = 0, glows = [];
+
+        function init3D() {
+            if (typeof THREE === 'undefined') return;
+            sceneEl = document.getElementById('scene3d');
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0xf4f6f8);
+            cam = new THREE.PerspectiveCamera(40, 1, 5, 6000);
+            cam.position.set(300, 1150, 1750);
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+            sceneEl.appendChild(renderer.domElement);
+            ctl = new THREE.OrbitControls(cam, renderer.domElement);
+            ctl.target.set(900, 20, 620);
+            ctl.enableDamping = true;
+            ctl.maxPolarAngle = Math.PI / 2.05;
+            ctl.minDistance = 150; ctl.maxDistance = 3500;
+            ctl.update();
+            scene.add(new THREE.AmbientLight(0xffffff, 0.75));
+            const sun = new THREE.DirectionalLight(0xffffff, 0.55);
+            sun.position.set(-400, 900, 1200); scene.add(sun);
+
+            const ground = new THREE.Mesh(new THREE.PlaneGeometry(2600, 1700), new THREE.MeshLambertMaterial({ color: 0xeceff1 }));
+            ground.rotation.x = -Math.PI / 2; ground.position.set(950, 0, 680); scene.add(ground);
+
+            const pick = [], byName = {};
+            GROUNDS.forEach(g => {
+                const m = new THREE.Mesh(new THREE.PlaneGeometry(g[2] - g[1], g[4] - g[3]), new THREE.MeshLambertMaterial({ color: g[5] }));
+                m.rotation.x = -Math.PI / 2;
+                m.position.set((g[1] + g[2]) / 2, 0.4, (g[3] + g[4]) / 2);
+                m.userData = { n: g[0] }; scene.add(m); pick.push(m);
+            });
+
+            const edgeMat = new THREE.LineBasicMaterial({ color: 0x8a5a66, transparent: true, opacity: 0.45 });
+            BUILDINGS.forEach(b => {
+                const n = b.rows.length;
+                let minX = 1e9, maxX = 0;
+                b.rows.forEach((row, i) => {
+                    const f = TOP_IS_1F ? i + 1 : n - i;
+                    row.split('|').forEach(s => {
+                        const p = s.split(' '), name = p[0], x0 = +p[1], x1 = +p[2];
+                        minX = Math.min(minX, x0); maxX = Math.max(maxX, x1);
+                        const color = name === '樓梯' ? 0xcdbfc5 : /辦公室|中心|校長室|會議/.test(name) ? 0xd9b9c0 : name === '廁所' ? 0xc9d6e6 : 0xf0e2e9;
+                        const geo = new THREE.BoxGeometry(x1 - x0 - 2, FH - 2, DEP);
+                        const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color, transparent: true, opacity: 0.72 }));
+                        m.position.set((x0 + x1) / 2, (f - 1) * FH + FH / 2, b.z);
+                        m.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), edgeMat));
+                        m.userData = { n: name, f, b: b.n };
+                        scene.add(m); pick.push(m);
+                        if (!byName[name]) byName[name] = m;
+                    });
+                });
+                const lab = makeLabel(b.n);
+                lab.position.set((minX + maxX) / 2, n * FH + 28, b.z);
+                scene.add(lab);
+            });
+
+            // sensors: glow sprite in 3D + the HTML dot/tooltip (ids pt-X / v-X unchanged)
+            const gc = document.createElement('canvas'); gc.width = gc.height = 128;
+            const gx = gc.getContext('2d'), gr = gx.createRadialGradient(64, 64, 0, 64, 64, 64);
+            gr.addColorStop(0, 'rgba(255,255,255,0.95)'); gr.addColorStop(0.35, 'rgba(255,255,255,0.45)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+            gx.fillStyle = gr; gx.fillRect(0, 0, 128, 128);
+            const gtex = new THREE.CanvasTexture(gc);
+            SENSORS.forEach(s => {
+                const pos = s.room && byName[s.room] ? byName[s.room].position.clone() : new THREE.Vector3(...(s.pos || [900, 10, 600]));
+                const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: gtex, color: 0x999999, transparent: true, depthTest: false, depthWrite: false, opacity: 0.8 }));
+                sp.position.copy(pos); sp.renderOrder = 5; scene.add(sp);
+                glows.push({ k: s.k, sp, pos, el: document.getElementById('pt-' + s.k) });
+            });
+
+            // hover tooltip
+            const tip = document.getElementById('hover-tip'), ray = new THREE.Raycaster(), mv = new THREE.Vector2();
+            let hot = null;
+            renderer.domElement.addEventListener('pointermove', e => {
+                const r = renderer.domElement.getBoundingClientRect();
+                mv.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+                ray.setFromCamera(mv, cam);
+                const hit = ray.intersectObjects(pick)[0];
+                if (hot && hot.material.emissive) hot.material.emissive.setHex(0x000000);
+                hot = hit ? hit.object : null;
+                if (hot) {
+                    if (hot.material.emissive) hot.material.emissive.setHex(0x333333);
+                    const u = hot.userData;
+                    tip.textContent = u.f ? `${u.n} · ${u.b} ${u.f}F` : u.n;
+                    tip.style.left = (e.clientX - r.left) + 'px'; tip.style.top = (e.clientY - r.top) + 'px';
+                    tip.style.display = 'block';
+                } else tip.style.display = 'none';
+            });
+            renderer.domElement.addEventListener('pointerleave', () => { tip.style.display = 'none'; });
+
+            new ResizeObserver(resize3d).observe(sceneEl);
+            resize3d();
+            requestAnimationFrame(loop3d);
+        }
+
+        function makeLabel(text) {
+            const c = document.createElement('canvas'); c.width = 512; c.height = 128;
+            const x = c.getContext('2d');
+            x.fillStyle = 'rgba(61,61,61,0.85)'; x.beginPath(); x.roundRect ? x.roundRect(8, 24, 496, 80, 24) : x.rect(8, 24, 496, 80); x.fill();
+            x.fillStyle = '#fff'; x.font = '700 48px "PingFang TC","Microsoft JhengHei",sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+            x.fillText(text, 256, 66);
+            const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthTest: false }));
+            sp.scale.set(190, 47, 1); sp.renderOrder = 4; return sp;
+        }
+
+        function resize3d() {
+            W = sceneEl.clientWidth; H = sceneEl.clientHeight;
+            if (!W || !H) return;
+            renderer.setSize(W, H); cam.aspect = W / H; cam.updateProjectionMatrix();
+        }
+
+        function loop3d(t) {
+            requestAnimationFrame(loop3d);
+            if (!W || !H) return;           // home view hidden
+            ctl.update();
+            const pulse = 1 + 0.25 * Math.sin(t / 450);
+            glows.forEach(g => {
+                const col = g.el.style.backgroundColor;
+                if (col) g.sp.material.color.set(col);
+                g.sp.scale.setScalar(75 * pulse);
+                const v = g.pos.clone().project(cam);
+                g.el.style.display = v.z > 1 ? 'none' : 'block';
+                g.el.style.left = ((v.x * 0.5 + 0.5) * W) + 'px';
+                g.el.style.top = ((-v.y * 0.5 + 0.5) * H) + 'px';
+            });
+            renderer.render(scene, cam);
+        }
+    </script>
+</body>
+</html>
